@@ -67,13 +67,13 @@ public class Controller {
 	 * Lista produtos. Sem o parâmetro {@code prodName} (ou com ele vazio),
 	 * devolve todos; caso contrário, filtra pelo nome.
 	 */
-	@GetMapping("/products")
-	public List<Product> getProducts(@RequestParam(required = false, defaultValue = "") String prodName) {
+	@GetMapping("/products/{state}")
+	public List<Product> getProducts(@PathVariable String state, @RequestParam(required = false, defaultValue = "") String prodName) {
 		ProductDAO dao = new ProductDAO();
 		// Com defaultValue, prodName nunca é nulo; basta tratar vazio ou só espaços.
 		if (prodName.trim().isEmpty())
-			return dao.getAllProducts();
-		return dao.getProductsByName(prodName);
+			return dao.getAllProducts(state);
+		return dao.getProductsByName(prodName, state);
 	}
 
 	/**

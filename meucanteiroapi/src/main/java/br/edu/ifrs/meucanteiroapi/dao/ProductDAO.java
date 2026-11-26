@@ -114,7 +114,10 @@ public class ProductDAO {
 			  # aquele cuja localização inclui o mesmo estado filtrado acima
 			  OPTIONAL {
 			    ?class conto:hasRegionalName ?rn .
-			    ?rn rdfs:label ?regional_name .
+			    ?rn dul:hasLocation ?n_reg ;
+			        rdfs:label ?regional_name .
+			    ?n_reg dul:hasPart ?estado .
+			    ?estado skos:altLabel ?stateAbbr .
 			  }
 
 			  # Rótulos alternativos (sinônimos) da classe do produto
@@ -138,7 +141,7 @@ public class ProductDAO {
 			PREFIX skos:   <http://www.w3.org/2004/02/skos/core#>
 
 			SELECT ?class
-			       (COALESCE(?regional_name, ?pref_name) AS ?prod_name)
+			       ?prod_name
 			       (GROUP_CONCAT(DISTINCT ?alt; separator="|") AS ?altLabels)
 			       ?photo
 			WHERE {
@@ -152,8 +155,11 @@ public class ProductDAO {
 			  # Nome regional do produto: entre os nomes regionais da classe,
 			  # aquele cuja localização inclui o mesmo estado filtrado acima
 			  OPTIONAL {
-			    ?class conto:hasRegionalName ?rn .
-			    ?rn rdfs:label ?regional_name .
+			  	?class conto:hasRegionalName ?rn .
+			    ?rn dul:hasLocation ?n_reg ;
+			        rdfs:label ?regional_name .
+			    ?n_reg dul:hasPart ?estado .
+			    ?estado skos:altLabel ?stateAbbr .
 			  }
 
 			  # Rótulos alternativos (sinônimos) da classe do produto
@@ -161,9 +167,56 @@ public class ProductDAO {
 			    ?class skos:altLabel ?alt .
 			  }
 			  
-			  FILTER (regex(?pref_name, ?prodName, "i") || regex(?regional_name, ?prodName, "i") || regex(?alt, ?prodName, "i"))
+			  BIND(COALESCE(?regional_name, ?pref_name) AS ?prod_name)
+			  
+			  # Remove acentos do nome que está na base
+			  BIND(
+			    REPLACE(
+			      REPLACE(
+			        REPLACE(
+			          REPLACE(
+			            REPLACE(
+			              REPLACE(STR(?prod_name), "[áàâãä]", "a"),
+			            "[éèêë]", "e"),
+			          "[íìîï]", "i"),
+			        "[óòôõö]", "o"),
+			      "[úùûü]", "u"),
+			    "ç", "c") AS ?nomeSemAcento
+			  )
+			  
+			  # Remove acentos do nome alternativo que está na base
+			  BIND(
+			    REPLACE(
+			      REPLACE(
+			        REPLACE(
+			          REPLACE(
+			            REPLACE(
+			              REPLACE(STR(?alt), "[áàâãä]", "a"),
+			            "[éèêë]", "e"),
+			          "[íìîï]", "i"),
+			        "[óòôõö]", "o"),
+			      "[úùûü]", "u"),
+			    "ç", "c") AS ?altSemAcento
+			  )
+
+			  # 3. Remove acentos e converte para minúsculo o termo pesquisado
+			  BIND(
+			    REPLACE(
+			      REPLACE(
+			        REPLACE(
+			          REPLACE(
+			            REPLACE(
+			              REPLACE(STR(?prodName), "[áàâãä]", "a"),
+			            "[éèêë]", "e"),
+			          "[íìîï]", "i"),
+			        "[óòôõö]", "o"),
+			      "[úùûü]", "u"),
+			    "ç", "c") AS ?termoSemAcento
+			  )
+			  
+			  FILTER (regex(?nomeSemAcento, ?termoSemAcento, "i") || regex(?altSemAcento, ?termoSemAcento, "i"))
 			}
-			GROUP BY ?class ?regional_name ?pref_name ?photo
+			GROUP BY ?class ?prod_name ?photo
 			ORDER BY ?prod_name
 			""".formatted(Constants.CONTO_NS);
 
@@ -219,11 +272,14 @@ public class ProductDAO {
 	 * uma linha para ele (por exemplo, com mais de um nome regional ou foto);
 	 * nesse caso, vale a primeira linha na ordem por nome.
 	 *
+	 * @param state o estado de cultivo, como cadastrado no rótulo alternativo
+	 *              ({@code skos:altLabel}) do recurso de estado na ontologia
 	 * @return a lista de produtos; lista vazia caso nenhum seja encontrado
 	 * @throws IllegalStateException    se houver falha ao consultar o Fuseki
 	 */
-	public List<Product> getAllProducts() {
+	public List<Product> getAllProducts(String state) {
 		ParameterizedSparqlString pss = new ParameterizedSparqlString(QUERY_TEMPLATE_ALL);
+		pss.setLiteral("stateAbbr", state);
 		
 		// O resultado é lido por completo e a conexão é fechada antes do
 		// processamento (sem leitura preguiçosa do stream HTTP)
@@ -246,12 +302,15 @@ public class ProductDAO {
 	 * nesse caso, vale a primeira linha na ordem por nome.
 	 * 
 	 * @param prodName texto que deve estar contido no nome do produto.
+	 * @param state o estado de cultivo, como cadastrado no rótulo alternativo
+	 *              ({@code skos:altLabel}) do recurso de estado na ontologia
 	 * @return a lista de produtos; lista vazia caso nenhum seja encontrado
 	 * @throws IllegalStateException    se houver falha ao consultar o Fuseki
 	 */
-	public List<Product> getProductsByName(String prodName) {
+	public List<Product> getProductsByName(String prodName, String state) {
 		ParameterizedSparqlString pss = new ParameterizedSparqlString(QUERY_TEMPLATE_BY_NAME);
 		pss.setLiteral("prodName", prodName);
+		pss.setLiteral("stateAbbr", state);
 
 		// O resultado é lido por completo e a conexão é fechada antes do
 		// processamento (sem leitura preguiçosa do stream HTTP)
